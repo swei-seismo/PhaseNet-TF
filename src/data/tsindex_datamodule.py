@@ -8,6 +8,7 @@ from lightning import LightningDataModule
 from torch.utils.data import DataLoader
 
 from src.data.components.tsindex import TSIndexDataset
+from src.data.transforms.stream_preprocess import StreamPreprocessTransform
 
 
 class TSIndexDataModule(LightningDataModule):
@@ -18,6 +19,11 @@ class TSIndexDataModule(LightningDataModule):
         tsindex_database_path: str,
         datapath_name_replace: Optional[list] = None,
         continuous_window_time_in_sec: float = 3600,
+        stream_preprocess: bool = True,
+        stream_preprocess_sampling_rate: float = 40.0,
+        stream_preprocess_taper_max_percentage: float = 0.002,
+        stream_preprocess_taper_type: str = "hann",
+        checkpoint_path: Optional[str] = None,
         # tranform params
         window_length_in_npts: int = 4800,
         hop_length_in_npts: int = 2400,
@@ -34,6 +40,22 @@ class TSIndexDataModule(LightningDataModule):
 
     def setup(self, stage: Optional[str] = None) -> None:
         if not self.dataset:
+            stream_preprocess = None
+            if self.hparams.get("stream_preprocess", True):
+                stream_preprocess = StreamPreprocessTransform(
+                    sampling_rate=self.hparams.get(
+                        "stream_preprocess_sampling_rate", 40.0
+                    ),
+                    taper_max_percentage=self.hparams.get(
+                        "stream_preprocess_taper_max_percentage", 0.002
+                    ),
+                    taper_type=self.hparams.get(
+                        "stream_preprocess_taper_type", "hann"
+                    ),
+                )
+            checkpoint_path = self.hparams.get("checkpoint_path")
+            if checkpoint_path:
+                checkpoint_path = Path(checkpoint_path)
             self.dataset = TSIndexDataset(
                 Path(self.hparams["inference_requirement_path"]),
                 Path(self.hparams["inference_output_dir"]),
@@ -42,6 +64,8 @@ class TSIndexDataModule(LightningDataModule):
                 self.hparams["continuous_window_time_in_sec"],
                 # we use None here as we will call single inference function, which already has a transform
                 None,
+                stream_preprocess=stream_preprocess,
+                checkpoint_path=checkpoint_path,
             )
 
     def predict_dataloader(self):

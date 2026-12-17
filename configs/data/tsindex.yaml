@@ -12,7 +12,6 @@ hop_length_in_npts: 2400
 stream_preprocess: true
 stream_preprocess_sampling_rate: 40.0
 stream_preprocess_taper_max_percentage: 0.002
-stream_preprocess_taper_type: hann
 
 checkpoint_path: ${checkpoint_path}
 

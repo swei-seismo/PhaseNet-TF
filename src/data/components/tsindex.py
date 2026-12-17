@@ -17,6 +17,9 @@ _worker_clients: Dict[int, Client] = {}
 
 
 class TSIndexDataset(Dataset):
+    # seconds requested on each side of a window when stream_preprocess is on
+    PREPROCESS_PAD_SEC = 60.0
+
     def __init__(
         self,
         inference_requirement_path: Path,
@@ -130,7 +133,22 @@ class TSIndexDataset(Dataset):
 
         net, sta, start, end = self.all_inference_windows[idx]
         try:
-            st = client.get_waveforms(net, sta, "*", "*", start, end)
+            if self.stream_preprocess is not None:
+                st = client.get_waveforms_bulk(
+                    [
+                        (
+                            net,
+                            sta,
+                            "*",
+                            "*",
+                            start - self.PREPROCESS_PAD_SEC,
+                            end + self.PREPROCESS_PAD_SEC,
+                        )
+                    ],
+                    merge=None,
+                )
+            else:
+                st = client.get_waveforms(net, sta, "*", "*", start, end)
         except Exception as e:
             error_log_file = self.inference_output_dir / "error.log"
             if not error_log_file.exists():

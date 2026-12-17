@@ -22,7 +22,6 @@ class TSIndexDataModule(LightningDataModule):
         stream_preprocess: bool = True,
         stream_preprocess_sampling_rate: float = 40.0,
         stream_preprocess_taper_max_percentage: float = 0.002,
-        stream_preprocess_taper_type: str = "hann",
         checkpoint_path: Optional[str] = None,
         # tranform params
         window_length_in_npts: int = 4800,
@@ -48,9 +47,6 @@ class TSIndexDataModule(LightningDataModule):
                     ),
                     taper_max_percentage=self.hparams.get(
                         "stream_preprocess_taper_max_percentage", 0.002
-                    ),
-                    taper_type=self.hparams.get(
-                        "stream_preprocess_taper_type", "hann"
                     ),
                 )
             checkpoint_path = self.hparams.get("checkpoint_path")

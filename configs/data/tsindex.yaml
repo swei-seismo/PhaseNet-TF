@@ -9,4 +9,10 @@ continuous_window_time_in_sec: 3600
 window_length_in_npts: 4800
 hop_length_in_npts: 2400
 
+stream_preprocess: false  # set true for raw waveforms
+stream_preprocess_sampling_rate: 40.0
+stream_preprocess_taper_max_percentage: 0.002
+
+checkpoint_path: ${checkpoint_path}
+
 num_workers: 4

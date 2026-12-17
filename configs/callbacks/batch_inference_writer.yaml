@@ -6,3 +6,4 @@ batch_inference_writer:
   save_prediction_stream: False
   save_waveform_stream: False
   save_phase_arrivals: True
+  checkpoint_path: ${checkpoint_path}

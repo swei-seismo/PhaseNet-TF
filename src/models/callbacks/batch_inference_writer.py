@@ -2,7 +2,7 @@
 batch_inference_writer.py: Lightning callback to write batch inference results to file.
 """
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
 from lightning import LightningModule
@@ -20,6 +20,7 @@ class InferenceWriter(BasePredictionWriter):
         save_prediction_stream: bool = False,
         save_waveform_stream: bool = False,
         save_phase_arrivals: bool = True,
+        checkpoint_path: Optional[str] = None,
     ) -> None:
         super().__init__(write_interval="batch")
         self.output_dir = Path(output_dir)
@@ -29,6 +30,50 @@ class InferenceWriter(BasePredictionWriter):
         self.save_prediction_stream = save_prediction_stream
         self.save_waveform_stream = save_waveform_stream
         self.save_phase_arrivals = save_phase_arrivals
+        self.checkpoint_dir = (
+            Path(checkpoint_path) if checkpoint_path is not None else None
+        )
+        self._checkpoint_buffer: List[str] = []
+        self._checkpoint_buffer_size: int = 50  # flush every N batches
+
+    def _checkpoint_file_for_rank(self, trainer: Trainer) -> Optional[Path]:
+        """Checkpoint file path: inference_checkpoint.txt or inference_checkpoint_0.txt, _1.txt, ..."""
+        if self.checkpoint_dir is None:
+            return None
+        if getattr(trainer, "world_size", 1) > 1:
+            return self.checkpoint_dir / f"inference_checkpoint_{trainer.global_rank}.txt"
+        return self.checkpoint_dir / "inference_checkpoint.txt"
+
+    def _append_checkpoint(
+        self, net: str, sta: str, start, end, trainer: Trainer
+    ) -> None:
+        """Append processed window to checkpoint file for resume support (buffered)."""
+        path = self._checkpoint_file_for_rank(trainer)
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            key = f"{net}.{sta}.{str(start)}.{str(end)}"
+            self._checkpoint_buffer.append(key)
+            if len(self._checkpoint_buffer) >= self._checkpoint_buffer_size:
+                with open(path, "a") as f:
+                    f.writelines(line + "\n" for line in self._checkpoint_buffer)
+                self._checkpoint_buffer.clear()
+        except (OSError, IOError):
+            pass
+
+    def _flush_checkpoint_buffer(self, trainer: Trainer) -> None:
+        """Flush any remaining checkpoint entries (call on predict end)."""
+        path = self._checkpoint_file_for_rank(trainer)
+        if path is None or not self._checkpoint_buffer:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a") as f:
+                f.writelines(line + "\n" for line in self._checkpoint_buffer)
+            self._checkpoint_buffer.clear()
+        except (OSError, IOError):
+            pass
 
     def write_on_batch_end(
         self,
@@ -122,3 +167,9 @@ class InferenceWriter(BasePredictionWriter):
                 trace.trim(start, end)
                 stream += trace
             stream.write(str(fname), format="MSEED")
+
+        self._append_checkpoint(net, sta, start, end, trainer)
+
+    def on_predict_end(self, trainer: Trainer, pl_module: LightningModule) -> None:
+        """Flush checkpoint buffer when predict ends."""
+        self._flush_checkpoint_buffer(trainer)

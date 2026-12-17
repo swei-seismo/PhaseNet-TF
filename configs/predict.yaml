@@ -27,3 +27,6 @@ tags: ["inference"]
 
 # simply provide checkpoint path to resume training
 ckpt_path: null
+
+# checkpoint directory to resume inference
+checkpoint_path: null
